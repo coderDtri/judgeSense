@@ -484,3 +484,31 @@ def test_openai_style_local_server(tmp_path, capsys, monkeypatch):
     finally:
         httpd.shutdown()
     assert "repeat agreement" in capsys.readouterr().out
+
+
+def test_validate_nonexistent_and_symlink(tmp_path, capsys):
+    missing = tmp_path / "some-typo"
+    assert validate.validate_dir(missing) == [f"folder does not exist: {missing}"]
+
+    # CLI validate command output
+    assert cli.main(["validate", str(missing)]) == 1
+    out = capsys.readouterr().out
+    assert f"ERROR: folder does not exist: {missing}" in out
+
+    # Existing file (not a folder)
+    file_path = tmp_path / "some_file.txt"
+    file_path.write_text("hello")
+    assert validate.validate_dir(file_path) == ["not a folder (links are not allowed)"]
+
+    # Symlink to existing directory
+    target = tmp_path / "real_dir"
+    target.mkdir()
+    link = tmp_path / "link_dir"
+    link.symlink_to(target)
+    assert validate.validate_dir(link) == ["not a folder (links are not allowed)"]
+
+    # Broken symlink
+    broken_link = tmp_path / "broken_link"
+    broken_link.symlink_to(tmp_path / "does_not_exist")
+    assert validate.validate_dir(broken_link) == ["not a folder (links are not allowed)"]
+
